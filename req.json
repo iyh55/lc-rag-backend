@@ -1,0 +1,6 @@
+﻿{
+  "model": "humain-ai/ALLaM-7B-Instruct-preview",
+  "messages": [{"role":"user","content":"مرحبا"}],
+  "max_tokens": 64,
+  "temperature": 0.2
+}

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>المحتوى المحلي - Chat</title>
+  <link rel="icon" href="Logo.png">] 
+  <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+
+  <!-- Cairo Web Font for the "Local Content" title only -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Markdown + Sanitizer -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+
+  <style>
+    html[dir="rtl"] body{direction:rtl;text-align:right}
+    ::-webkit-scrollbar{width:0}
+    body,html{height:100%;margin:0;padding:0}
+    .flex.min-h-screen{height:100vh;overflow:hidden}
+    #chat-scroll-area{flex:1;overflow-y:auto;min-height:0;scroll-behavior:smooth}
+    #messageInput{min-height:24px;max-height:384px;line-height:1.5}
+    #messageInput::-webkit-scrollbar{width:0}
+    #sidebar.collapsed{width:0!important;overflow:hidden!important}
+    .badge{display:inline-flex;align-items:center;background:#fff;border:1px solid #e5e7eb;border-radius:999px;padding:.15rem .55rem;font-size:.72rem;color:#4b5563;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+    html[dir="rtl"] .prose ul,
+    html[dir="rtl"] .prose ol { padding-right: 1.25rem; padding-left: 0; }
+    html[dir="rtl"] .prose li { margin-right: .75rem; margin-left: 0; }
+    .prose { max-width: 68ch; line-height: 1.9; font-size: .95rem; }
+    .prose p { margin: .4rem 0 !important; }
+    .fade-md { opacity: 0; transition: opacity .35s ease; }
+    .fade-md.show { opacity: 1; }
+    .prose pre code { direction: ltr; display:block; padding:.75rem; border-radius:.5rem; }
+
+    :root{ --brand: hsl(213 58% 53%); }
+
+    /* Remove any default visual treatments around the logo image */
+    img[alt="LC"] {
+      background-color: transparent !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+
+    /* Sidebar + header brand */
+    #sidebar, #sidebar > div{ background-color: var(--brand) !important; }
+    main > header{ background-color: var(--brand) !important; border-color: rgba(255,255,255,.15) !important; }
+
+    /* Suggested buttons (fixed look; no white “pressed” flash) */
+    #suggestions button{
+      background-color:#c0d9f0 !important;
+      border:1px solid #BFDBFE !important;
+      color:#1f2937;
+    }
+    #suggestions button:hover{ background-color:#DBEAFE !important; }
+    #suggestions button:active{ background-color:#DBEAFE !important; }
+
+    /* ===== Scrollable suggestions list inside sidebar ===== */
+    #suggestions{
+      max-height:48vh;
+      overflow-y:auto;
+      overscroll-behavior:contain;
+      padding-inline-end:.25rem;
+      scrollbar-width:thin; /* Firefox */
+      scrollbar-color: rgba(255,255,255,.55) rgba(255,255,255,.12); /* Firefox */
+    }
+    #suggestions::-webkit-scrollbar{ width:8px; }
+    #suggestions::-webkit-scrollbar-track{
+      background: rgba(255,255,255,.12);
+      border-radius:8px;
+    }
+    #suggestions::-webkit-scrollbar-thumb{
+      background: rgba(255,255,255,.35);
+      border-radius:8px;
+    }
+    #suggestions:hover::-webkit-scrollbar-thumb{
+      background: rgba(255,255,255,.55);
+    }
+
+    /* ===== Word-by-word gradient effect when typing Markdown ===== */
+    .tw{opacity:0;transition:opacity .15s ease}
+    .tw.show{opacity:1}
+  </style>
+</head>
+<body class="font-sans antialiased bg-gray-50">
+  <div class="flex min-h-screen">
+    <aside id="sidebar" class="w-64 bg-gray-900 text-white flex flex-col transition-all duration-300 ease-in-out">
+      <div class="flex flex-col h-full bg-gray-900 text-white p-6">
+        <div class="flex flex-col items-center gap-3 mt-2 mb-4">
+          <img src="Logo.png" alt="LC" class="w-20 h-20 rounded-xl shadow-md object-cover" loading="lazy">
+        <!-- Title in Cairo font only -->
+          <h2 class="text-xl font-semibold" style="font-family:'Cairo',sans-serif;">المحتوى المحلي</h2>
+        </div>
+
+        <div class="mt-2">
+          <h3 class="text-sm text-gray-300 mb-2">أسئلة مقترحة</h3>
+          <!-- added pr-1 to give space for the scrollbar -->
+          <div id="suggestions" class="flex flex-col gap-2 pr-1"></div>
+        </div>
+
+        <div class="mt-auto"></div>
+      </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col">
+      <header class="h-16 bg-gray-900 border-b border-gray-800 flex items-center px-4 md:px-6 lg:px-8">
+        <button id="sidebarToggle"
+          class="inline-flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-gray-800 w-7 h-7 -ml-2 transition-colors">
+          <svg id="sidebarToggleIcon" class="w-5 h-5 transition-transform duration-300" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M15.0712 4.92883L16.4854 6.34305L11.8286 10.9999L21.0004 11L21.0004 13L11.8286 12.9999L16.4854 17.6568L15.0712 19.071L8.00016 11.9999L15.0712 4.92883ZM4.00037 18.9998L4.00037 4.99985H6.00037L6.00037 18.9998H4.00037Z"/>
+          </svg>
+          <span class="sr-only">Toggle Sidebar</span>
+        </button>
+        <div id="health" class="text-xs text-gray-300 ms-3"></div>
+      </header>
+
+      <!-- Blue background removed here -->
+      <div class="flex-1 rounded-tl-3xl overflow-hidden bg-transparent">
+        <div class="h-full flex overflow-hidden">
+          <div class="flex-1 flex flex-col bg-white rounded-tl-3xl overflow-hidden">
+            <div class="flex-1 overflow-y-auto" id="chat-scroll-area">
+              <div class="max-w-3xl mx-auto py-6 px-4 sm:px-6">
+                <div class="text-center mb-8">
+                  <div class="badge">اليوم</div>
+                </div>
+                <div id="messages-container" class="space-y-4"></div>
+              </div>
+            </div>
+
+            <div class="bg-white px-4 md:px-6 lg:px-8 py-4">
+              <div class="max-w-3xl mx-auto">
+                <div class="relative bg-gray-100 rounded-[20px] border border-transparent transition-all">
+                  <div class="min-h-[40px] max-h-96 overflow-y-auto px-4 py-2.5">
+                    <textarea id="messageInput"
+                      class="w-full bg-transparent text-[15px] leading-relaxed text-gray-900 placeholder-gray-500/70 focus:outline-none resize-none border-none"
+                      placeholder="اكتبي رسالتك ثم Enter للإرسال (Shift+Enter لسطر جديد)" rows="1"></textarea>
+                  </div>
+                  <div class="flex items-center justify-end gap-2 px-3 pb-2">
+                    <!-- Light blue button like the chat bubble -->
+                    <button id="sendButton"
+                      class="inline-flex items-center justify-center w-9 h-9 bg-blue-50 border border-blue-200 text-blue-900 rounded-xl shadow-sm"
+                      disabled title="إرسال">
+                      <svg id="sendIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M13.0001 7.82843V20H11.0001V7.82843L5.63614 13.1924L4.22192 11.7782L12.0001 4L19.7783 11.7782L18.3641 13.1924L13.0001 7.82843Z"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+    const START_DELAY_MS = 300;
+
+    /* ======= Suggested Q&A (new only) ======= */
+    const SUGGESTED_QA = [
+      {
+        q: "ما هي عناصر المحتوى المحلي؟",
+        a: `المحتوى المحلي هو إجمالي الإنفاق داخل المملكة عبر العناصر الآتية:
+- **الأصول**
+- **القوى العاملة**
+- **السلع والخدمات**
+- **التقنية ونحوها**`
+      },
+      {
+        q: "ما المشاريع غير عالية القيمة وعالية القيمة؟",
+        a: `**غير عالية القيمة:** أقل من **25 مليون ريال**.
+**عالية القيمة:** **25 مليون ريال** فأكثر.`
+      },
+      {
+        q: "ما هي آليات المحتوى المحلي في المشاريع الحكومية؟",
+        a: `- **القائمة الإلزامية**
+- **التفضيل السعري للمنتج الوطني** (لمشاريع التوريد/المختلطة غير عالية القيمة، ويمكن تطبيقها في العالية بالتنسيق مع الهيئة)
+        - **تفضيل المنشآت الصغيرة والمتوسطة** (مشاريع الخدمات وغير عالية القيمة)
+- **وزن المحتوى المحلي في التقييم المالي**
+- **الحد الأدنى المطلوب للمحتوى المحلي**`
+      },
+      {
+        q: "ما هي آلية القائمة الإلزامية ومتى تُطبق؟",
+        a: `قائمة دورية بالمنتجات الوطنية تصدرها هيئة المحتوى المحلي، وتُطبق بحسب نشاط المنافسة على القطاعات المشمولة في القائمة مهما كانت قيمة المشروع.`
+      },
+      {
+        q: "ما هي آلية التفضيل السعري ومتى تُطبق؟ وما المعادلة؟",
+        a: `تُطبق لمشاريع **التوريد/المختلطة غير عالية القيمة**، ويمكن تطبيقها للعالية بالتنسيق مع الهيئة. تُمنَح المنتجات الوطنية أفضلية **10%**.
+
+**المعادلة:**
+قيمة العرض المعدلة = سعر العرض + 10% × سعر العرض × (1 − حصة المنتجات الوطنية)
+
+- **سعر العرض:** قيمة المنتجات غير المدرجة في القائمة الإلزامية (وتُضاف المدرجة لاحقًا بعد احتسابها).
+- **حصة المنتجات الوطنية:** نسبة المنتجات الوطنية المتعهد بها (لا تشمل منتجات القائمة الإلزامية).`
+      },
+      {
+        q: "ما هي آلية وزن المحتوى المحلي في التقييم المالي؟",
+        a: `تُطبق في العقود **العالية القيمة** (عدا التوريد) بالتنسيق مع الهيئة.
+
+**الأوزان:** 40% للمحتوى المحلي + 60% للسعر.
+
+**الصيغة العامة للتقييم المالي:**
+التقييم المالي = (سعر أقل عرض متأهل فنيًا ÷ سعر عرض المتنافس) × 60% + (مكوّن المحتوى المحلي وفق النسب المحددة) × 40%
+
+**المتابعة:** يُتابَع التنفيذ عبر تقارير دورية مُدقَّقة ومعتمدة.`
+      },
+      {
+        q: "ما هي آلية الحد الأدنى المطلوب ومتى تُطبق؟",
+        a: `تُطبق في العقود العالية القيمة (عدا التوريد) التي تحددها الهيئة مع الجهة بعد دراسة وتحديد حد أدنى مطلوب.
+
+يبقى الوزن في التقييم المالي **40% محتوى محلي + 60% سعر** (وفق سؤال 6).
+
+**المتابعة:** تقارير دورية مُدقَّقة ومعتمدة.`
+      },
+      {
+        q: "كيف تتم متابعة بنود القائمة الإلزامية أثناء التنفيذ؟",
+        a: `- التنويه بشروط التسليم في خطاب الترسية.
+- تضمين شروط وأحكام القائمة في العقد.
+- متابعة المقاول وتسليم الشهادات الثبوتية (**سابر/إقرار خطي/دلالة المنشأ**) مع مستندات داعمة.
+- تسليم التقرير النهائي للجنة الإشراف والتنسيق مع فريق تنمية المحتوى المحلي للتحقق.
+- يتم الصرف عند الالتزام وتقديم التقارير والشهادات حسب اللائحة.`
+      },
+      {
+        q: "ما المقصود بالرموز الإنشائية للبنود ذات القائمة الإلزامية؟",
+        a: `رموز استرشادية تُبيّن وجود منتجات/مصانع وطنية، وتُلزم المقاول/المورد بتوريد منتجات وطنية في تلك البنود.`
+      },
+      {
+        q: "ما آلية تفضيل المنشآت الصغيرة والمتوسطة؟",
+        a: `تفضيل سعري للمنشآت المحلية (حسب تصنيف **منشآت**) التي يملك المواطنون ≥ **50%** من رأس مالها، في جميع العقود **عدا التوريد**، بافتراض عروض الآخرين أعلى **10%** مما هو مذكور في العرض.`
+      },
+      {
+        q: "ما هي الخطة التدرجية ومتى تُقدّم؟",
+        a: `خطة إلزامية في العقود العالية القيمة توضّح كيف يحقق المتعاقد نسبة المحتوى المحلي تدريجيًا خلال مدة العقد.
+- تُقدَّم خلال **60 يومًا** بعد الترسية.
+- إذا كانت مدة العقد أقل من سنة فلا تُطلب خطة تدرجية.`
+      },
+      {
+        q: "ما الغرامات والعقوبات عند عدم الالتزام؟",
+        a: `تُطبق وفق باب الغرامات والأحكام الختامية بلائحة تفضيل المحتوى المحلي والمنشآت الصغيرة والمتوسطة والشركات المدرجة (**قرار مجلس الوزراء رقم 245**)، وتُفصِّلها الشروط والأحكام الملحقة بكل عقد.`
+      },
+      {
+        q: "كيف يُثبت أنّ المنتجات وطنية الصنع؟",
+        a: `عبر أحد/عدة المستندات:
+- **شهادة سابر**
+- **إقرار خطي من المصنع**
+- **دلالة المنشأ**
+- **شهادة المحتوى المحلي للمصنع**
+(مع تحديث المتطلبات وفق تعليمات الهيئة)`
+      },
+      {
+        q: "ما هو خط الأساس؟",
+        a: `هو نسبة المحتوى المحلي لدى منشأة المتنافس وقت تقديم العرض.`
+      },
+      {
+        q: "كيف أحصل على قائمة المدققين المعتمدين لدى الهيئة؟",
+        a: `عبر قياس المحتوى المحلي على موقع الهيئة، والاطلاع على مكاتب المراجعة المعتمدة.`
+      },
+      {
+        q: "ما التقارير المطلوبة عند تطبيق التفضيل السعري؟",
+        a: `- **تقرير نهائي** خلال 30 يومًا من نهاية العقد يثبت وطنية المنتجات وفق نموذج إثبات الصناعة السعودية ويبيّن حصة المنتجات الوطنية الفعلية.
+- تقارير الهيئة ذات العلاقة (التقرير النهائي للتفضيل السعري، تقرير التزام منتجات القائمة الإلزامية، أو **نموذج إقرار المصنع/مزود الخدمة**) حسب آخر تعليمات الهيئة.`
+      },
+      {
+        q: "ما آلية الاستثناء من القائمة الإلزامية؟",
+        a: `يتقدم المتعاقد بطلب استثناء للمركز، ويُقبل/يُرفض وفق ضوابط الاستثناء الصادرة من الهيئة.`
+      },
+      {
+        q: "ما هي شهادة المحتوى المحلي؟ وما فائدتها؟",
+        a: `**الشهادة:** تصدرها هيئة المحتوى المحلي وتوضح نسبة المحتوى المحلي المعتمدة لدى المنشأة.
+**الفائدة:** تمكّن المنشأة من معرفة وضعها الحالي وسبل الزيادة، وتساعد على استيفاء متطلبات المحتوى المحلي للمشاريع الصناعية وغيرها.`
+      },
+      {
+        q: "كيف يُحسب خط الأساس (مكوّناته)؟",
+        a: `يعتمد على:
+- الإنفاق على الرواتب
+- الإنفاق على السلع والخدمات
+- الإنفاق على تدريب السعوديين
+- الإنفاق على تطوير المورّدين
+- الإنفاق على الأبحاث والتطوير
+- إهلاك الأصول`
+      },
+      {
+        q: "ما مدة صلاحية شهادة المحتوى المحلي؟",
+        a: `مدة الصلاحية **19 شهرًا**.`
+      },
+      {
+        q: "كيف نتواصل مع فريق تنمية المحتوى المحلي بالمركز؟",
+        a: `عبر البريد الإلكتروني: **NCM.LCT@ncm.gov.sa**`
+      }
+    ];
+
+    const QA_MAP = Object.fromEntries(SUGGESTED_QA.map(x => [x.q.trim(), x.a]));
+
+    const els = {
+      sidebar: document.getElementById('sidebar'),
+      sidebarToggle: document.getElementById('sidebarToggle'),
+      sidebarToggleIcon: document.getElementById('sidebarToggleIcon'),
+      health: document.getElementById('health'),
+      msgInput: document.getElementById('messageInput'),
+      sendBtn: document.getElementById('sendButton'),
+      messages: document.getElementById('messages-container'),
+      scrollArea: document.getElementById('chat-scroll-area'),
+      suggestions: document.getElementById('suggestions'),
+    };
+
+    function renderSuggestions(){
+      const cont = els.suggestions;
+      if(!cont) return;
+      cont.innerHTML = "";
+      SUGGESTED_QA.forEach(({q})=>{
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = "w-full text-right px-3 py-2 rounded-lg text-gray-800 text-sm transition border focus:outline-none cursor-pointer";
+        btn.textContent = q;
+        btn.addEventListener('click', ()=>{
+          addUser(q);
+          answerFromCache(q);
+        });
+        cont.appendChild(btn);
+      });
+    }
+
+    const BAD_CHARS_RE=/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
+    function cleanText(s){ return s ? s.replace(BAD_CHARS_RE,"").replace(/ـ/g,"").replace(/[ \t]+/g," ") : s; }
+    function escapeHTML(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+    function autoGrow(el){ el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,384)+'px'; }
+
+    /* Light blue color fixed for the button */
+    function setSending(sending){
+      const disabled = sending || !els.msgInput.value.trim();
+      els.sendBtn.disabled = disabled;
+      els.sendBtn.className = "inline-flex items-center justify-center w-9 h-9 rounded-xl shadow-sm bg-blue-50 border border-blue-200 text-blue-900";
+    }
+
+    function mdToHtml(mdText){ const raw=marked.parse(String(mdText||""),{breaks:true,gfm:true}); return DOMPurify.sanitize(raw,{USE_PROFILES:{html:true}}); }
+    function looksMarkdown(s){ const t=String(s||""); return /(^|\n)\s*\d+\.\s/.test(t)||/(^|\n)\s*[-*]\s+/.test(t)||/(^|\n)#{1,6}\s/.test(t)||/\*\*[^*]+\*\*/.test(t)||/```/.test(t); }
+
+    function addUser(text){
+      const wrap=document.createElement('div');
+      wrap.className="rounded-xl border bg-blue-50 border-blue-200 p-4";
+      wrap.dir='auto';
+      const body=document.createElement('div');
+      body.className='prose prose-sm max-w-none';
+      body.textContent=text;
+      wrap.appendChild(body);
+      els.messages.appendChild(wrap);
+      requestAnimationFrame(()=>{ els.scrollArea.scrollTop=els.scrollArea.scrollHeight; });
+    }
+
+    function addBotShell(){
+      const wrap=document.createElement('div');
+      wrap.className="rounded-xl border bg-white border-gray-200 p-4";
+      wrap.dir='auto';
+      const body=document.createElement('div');
+      body.className='prose prose-sm max-w-none leading-8';
+      wrap.appendChild(body);
+      els.messages.appendChild(wrap);
+      requestAnimationFrame(()=>{ els.scrollArea.scrollTop=els.scrollArea.scrollHeight; });
+      return body;
+    }
+
+    function typeWrite(el, rawText, speedMs=22){
+      const safe=escapeHTML(cleanText(String(rawText||'')));
+      const tokens=safe.replace(/\r/g,'').replace(/\n/g,'<br>').split(/(\s+|<br>)/);
+      let i=0;(function step(){ if(i>=tokens.length) return; const t=tokens[i++]; el.insertAdjacentHTML('beforeend', t==='<br>'?'<br>':t); els.scrollArea.scrollTop=els.scrollArea.scrollHeight; const d=/^\s+$/.test(t)?Math.max(5,speedMs/2):speedMs; setTimeout(step,d); })();
+    }
+
+    /* ==== Markdown typing word-by-word while preserving tags ==== */
+    function typeWriteMarkdown(el, md, speedMs=22){
+      const tmp = document.createElement('div');
+      tmp.innerHTML = mdToHtml(md);
+
+      const spans = [];
+      (function wrap(node){
+        const children = Array.from(node.childNodes);
+        for(const child of children){
+          if(child.nodeType === Node.TEXT_NODE){
+            const text = child.nodeValue || '';
+            const parts = text.split(/(\s+)/);
+            const frag = document.createDocumentFragment();
+            for(const part of parts){
+              if(part === '') continue;
+              if(/\s+/.test(part)){
+                frag.appendChild(document.createTextNode(part));
+              }else{
+                const s = document.createElement('span');
+                s.className = 'tw';
+                s.textContent = part;
+                spans.push(s);
+                frag.appendChild(s);
+              }
+            }
+            child.replaceWith(frag);
+          }else if(child.nodeType === Node.ELEMENT_NODE){
+            wrap(child);
+          }
+        }
+      })(tmp);
+
+      el.innerHTML = '';
+      while(tmp.firstChild) el.appendChild(tmp.firstChild);
+
+      let i=0;(function step(){ if(i>=spans.length) return; spans[i++].classList.add('show'); setTimeout(step, speedMs); })();
+    }
+
+    function renderMarkdownWithFade(el, md, delayMs){
+      const html=mdToHtml(md);
+      el.classList.add('fade-md');
+      el.innerHTML=html;
+      setTimeout(()=>{ el.classList.add('show'); }, delayMs);
+    }
+
+    async function getHealth(){ try{ await fetch(`${API_BASE}/api/health`,{cache:'no-store'}); els.health.textContent=""; }catch{ els.health.textContent=""; } }
+
+    async function chatAsk(text){
+      const body={
+        messages:[
+          {role:'system',content:'اختصر الرد في نقاط موجزة (2–4 أسطر) دون حشو. إذا كان السؤال خارج نطاق المحتوى المحلي واللوائح والهيئة ونسب المحتوى المحلي والشهادات ومتطلبات العقود؛ فأجب بالنص التالي حرفيًا دون زيادة أو نقصان: "أنا مساعد المحتوى المحلي. أستطيع مساعدتك في الأنظمة واللوائح، نسب المحتوى المحلي، الشهادات، ومتطلبات العقود حسب هيئة المحتوى المحلي والمشتريات الحكومية."'},
+          {role:'user',content:text}
+        ],
+        k:5, temperature:0.2, max_tokens:300
+      };
+      const r=await fetch(`${API_BASE}/api/rag/chat`,{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      return r.json();
+    }
+
+    function answerFromCache(text){
+      const key=String(text||"").trim();
+      const cached=QA_MAP[key];
+      const botBody=addBotShell();
+      const content = cached || "أنا مساعد المحتوى المحلي. أستطيع مساعدتك في الأنظمة واللوائح، نسب المحتوى المحلي، الشهادات، ومتطلبات العقود حسب هيئة المحتوى المحلي والمشتريات الحكومية.";
+      if(looksMarkdown(content)){ renderMarkdownWithFade(botBody, content, START_DELAY_MS); }
+      else{ setTimeout(()=>typeWrite(botBody, content, 22), START_DELAY_MS); }
+    }
+
+    els.sidebarToggle.addEventListener('click', ()=>{
+      document.getElementById('sidebar').classList.toggle('collapsed');
+      document.getElementById('sidebarToggleIcon').classList.toggle('rotate-180');
+    });
+
+    els.msgInput.addEventListener('input', ()=>{ autoGrow(els.msgInput); setSending(false); });
+    els.msgInput.addEventListener('keydown', (e)=>{ if(e.isComposing) return; if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); els.sendBtn.click(); } });
+
+    els.sendBtn.addEventListener('click', async ()=>{
+      const txt=els.msgInput.value.trim(); if(!txt) return;
+      addUser(txt); els.msgInput.value=''; autoGrow(els.msgInput); setSending(true);
+
+      if(QA_MAP.hasOwnProperty(txt)){ answerFromCache(txt); setSending(false); els.msgInput.focus(); return; }
+
+      try{
+        const res=await chatAsk(txt);
+        let content='';
+        const FALLBACK="أنا مساعد المحتوى المحلي. أستطيع مساعدتك في الأنظمة واللوائح، نسب المحتوى المحلي، الشهادات، ومتطلبات العقود حسب هيئة المحتوى المحلي والمشتريات الحكومية.";
+        content = res && res.ok ? String(res.content||'').trim() || FALLBACK : FALLBACK;
+        const botBody=addBotShell();
+
+        
+        if(looksMarkdown(content)){
+          setTimeout(()=>typeWriteMarkdown(botBody, content, 22), START_DELAY_MS);
+        }else{
+          setTimeout(()=>typeWrite(botBody, content, 22), START_DELAY_MS);
+        }
+      }catch{
+        const botBody=addBotShell();
+        setTimeout(()=>typeWrite(botBody,"تعذر الاتصال بالخدمة الآن.",22), START_DELAY_MS);
+      }finally{ setSending(false); els.msgInput.focus(); }
+    });
+
+    (function init(){
+      autoGrow(els.msgInput); setSending(false); getHealth(); renderSuggestions();
+      const b=addBotShell();
+      setTimeout(()=> typeWrite(b,"أنا مساعد المحتوى المحلي. أستطيع مساعدتك في الأنظمة واللوائح، نسب المحتوى المحلي، الشهادات، ومتطلبات العقود حسب هيئة المحتوى المحلي والمشتريات الحكومية.",22), 200);
+    })();
+  </script>
+</body>
+</html>
